@@ -1,0 +1,870 @@
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><i class="fas fa-server"></i> Daftar Router</h3>
+    <div class="card-tools">
+      <span class="text-muted text-sm mr-2" id="statusLastCheck">Mengecek koneksi...</span>
+      <button type="button" class="btn btn-secondary btn-sm mr-1" id="btnRefreshStatus" title="Cek ping sekarang">
+        <i class="fas fa-sync"></i>
+      </button>
+      <button type="button" class="btn btn-primary btn-sm" id="btnAddMikrotik">
+        <i class="fas fa-plus"></i> Tambah Router
+      </button>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-striped table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Host</th>
+          <th>Status</th>
+          <th width="260">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (devices.length === 0) { %>
+          <tr>
+            <td colspan="4" class="text-center text-muted py-4">
+              Belum ada router. Klik <strong>Tambah Router</strong> untuk menambahkan.
+            </td>
+          </tr>
+        <% } %>
+        <% devices.forEach(function(d) { %>
+          <tr data-device-id="<%= d.id %>">
+            <td><strong><%= d.name %></strong></td>
+            <td><code><%= d.host %></code></td>
+            <td class="cell-online-status" data-id="<%= d.id %>">
+              <span class="badge badge-secondary"><i class="fas fa-spinner fa-spin"></i> Cek...</span>
+            </td>
+            <td>
+              <% if (!d.is_active) { %>
+                <button class="btn btn-xs btn-success btn-set-active" data-id="<%= d.id %>" title="Jadikan aktif">
+                  <i class="fas fa-check"></i>
+                </button>
+              <% } %>
+              <button class="btn btn-xs btn-primary btn-pppoe-active" data-id="<%= d.id %>" data-name="<%= d.name %>" title="PPPoE Connected">
+                <i class="fas fa-users"></i>
+              </button>
+              <button class="btn btn-xs btn-secondary btn-traffic" data-id="<%= d.id %>" data-name="<%= d.name %>" title="Monitor Traffic">
+                <i class="fas fa-chart-line"></i>
+              </button>
+              <button class="btn btn-xs btn-info btn-test" data-id="<%= d.id %>" title="Test API">
+                <i class="fas fa-plug"></i>
+              </button>
+              <button class="btn btn-xs btn-warning btn-edit" data-device='<%- JSON.stringify(d) %>' title="Edit">
+                <i class="fas fa-edit"></i>
+              </button>
+              <button class="btn btn-xs btn-danger btn-delete" data-id="<%= d.id %>" data-name="<%= d.name %>" title="Hapus">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Monitor Traffic Interface -->
+<div class="modal fade" id="modalTraffic" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-chart-line"></i> Monitor Traffic — <span id="trafficRouterName">-</span></h5>
+        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row align-items-end">
+          <div class="form-group col-md-8">
+            <label>Interface</label>
+            <select id="trafficInterface" class="form-control traffic-iface-select" disabled>
+              <option value="">Memuat daftar interface...</option>
+            </select>
+          </div>
+          <div class="form-group col-md-4">
+            <button type="button" class="btn btn-secondary btn-block" id="btnReloadInterfaces" disabled>
+              <i class="fas fa-sync"></i> Muat Ulang
+            </button>
+          </div>
+        </div>
+        <div id="trafficError" class="alert alert-danger d-none mb-3"></div>
+        <div id="trafficPanel" class="d-none">
+          <div class="row mb-2">
+            <div class="col-6">
+              <div class="callout callout-success py-2 mb-0 traffic-col-rx">
+                <strong><i class="fas fa-arrow-down"></i> RX</strong>
+                <span class="float-right" id="trafficRxBps">0 bps</span>
+                <div class="text-sm" id="trafficRxPps">0 pps</div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="callout callout-info py-2 mb-0 traffic-col-tx">
+                <strong><i class="fas fa-arrow-up"></i> TX</strong>
+                <span class="float-right" id="trafficTxBps">0 bps</span>
+                <div class="text-sm" id="trafficTxPps">0 pps</div>
+              </div>
+            </div>
+          </div>
+          <div class="card card-outline card-secondary mb-2">
+            <div class="card-body p-2">
+              <div style="position:relative;height:280px;">
+                <canvas id="trafficChart"></canvas>
+              </div>
+            </div>
+          </div>
+          <p class="text-muted text-sm mb-0">
+            <span id="trafficDrops">Drop: <span class="traffic-col-rx">RX 0</span> / <span class="traffic-col-tx">TX 0</span></span>
+            &nbsp;|&nbsp;
+            <span id="trafficUpdated">Belum ada data</span>
+            &nbsp;|&nbsp;
+            <span class="badge badge-success" id="trafficLiveBadge"><i class="fas fa-circle"></i> Live</span>
+          </p>
+        </div>
+        <p id="trafficHint" class="text-muted text-center py-4 mb-0">Pilih interface untuk mulai monitoring real-time.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger d-none" id="btnStopTraffic">
+          <i class="fas fa-stop"></i> Stop
+        </button>
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal PPPoE Connected -->
+<div class="modal fade" id="modalPppoeActive" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-xl" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-users"></i> PPPoE Connected — <span id="pppoeActiveRouterName">-</span></h5>
+        <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div id="pppoeActiveError" class="alert alert-danger d-none mb-3"></div>
+        <div class="pppoe-active-table-wrap">
+          <div class="table-responsive">
+            <table class="table table-striped table-hover table-sm mb-0">
+              <thead class="thead-light">
+                <tr>
+                  <th>Nama PPPoE</th>
+                  <th class="pppoe-col-ip">IP</th>
+                  <th class="text-right pppoe-col-upload">Total Upload <small>(RX)</small></th>
+                  <th class="text-right pppoe-col-download">Total Download <small>(TX)</small></th>
+                  <th class="pppoe-col-uptime">Uptime</th>
+                </tr>
+              </thead>
+              <tbody id="pppoeActiveBody">
+                <tr>
+                  <td colspan="5" class="text-center text-muted py-4">
+                    <i class="fas fa-spinner fa-spin"></i> Memuat...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <span class="text-muted text-sm" id="pppoeActiveMeta">-</span>
+        <div>
+          <label class="mr-2 mb-0 text-sm">
+            <input type="checkbox" id="pppoeActiveAutoRefresh" checked> Auto 10s
+          </label>
+          <button type="button" class="btn btn-info btn-sm" id="btnRefreshPppoeActive">
+            <i class="fas fa-sync"></i> Refresh
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Tambah / Edit Router -->
+<div class="modal fade" id="modalMikrotik" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <form id="formMikrotik">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modalMikrotikTitle">Tambah Router</h5>
+          <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" name="id" id="mtId">
+          <div class="form-group">
+            <label>Nama / Label</label>
+            <input type="text" name="name" id="mtName" class="form-control" placeholder="Router Utama" required>
+          </div>
+          <div class="form-group">
+            <label>Host / IP</label>
+            <input type="text" name="host" id="mtHost" class="form-control" placeholder="192.168.88.1" required>
+          </div>
+          <div class="row">
+            <div class="col-6">
+              <div class="form-group">
+                <label>Port API</label>
+                <input type="number" name="port" id="mtPort" class="form-control" value="8728" required>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="form-group">
+                <label>Username</label>
+                <input type="text" name="username" id="mtUsername" class="form-control" value="admin" required>
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" id="mtPassword" class="form-control" autocomplete="new-password" placeholder="Wajib diisi saat tambah">
+          </div>
+          <div class="form-check">
+            <input type="hidden" name="use_ssl" value="0">
+            <input type="checkbox" name="use_ssl" value="1" class="form-check-input" id="mtSsl">
+            <label class="form-check-label" for="mtSsl">Gunakan SSL (port 8729)</label>
+          </div>
+          <div class="form-check mt-2" id="wrapSetActive">
+            <input type="checkbox" name="set_active" value="1" class="form-check-input" id="mtSetActive" checked>
+            <label class="form-check-label" for="mtSetActive">Jadikan router aktif</label>
+          </div>
+        </div>
+        <div class="modal-footer justify-content-between">
+          <button type="button" class="btn btn-info" id="btnModalTest">
+            <i class="fas fa-plug"></i> Test Koneksi
+          </button>
+          <div>
+            <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+            <button type="submit" class="btn btn-primary" id="btnModalSave">
+              <i class="fas fa-save"></i> Simpan
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<style>
+  .traffic-iface-select {
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 12px;
+  }
+  .traffic-iface-select option {
+    font-family: inherit;
+    padding: 2px 4px;
+  }
+  #modalTraffic .traffic-col-rx,
+  #modalTraffic .traffic-col-rx strong,
+  #modalTraffic .traffic-col-rx span,
+  #modalTraffic .traffic-col-rx div {
+    color: #28a745;
+    font-weight: 700;
+  }
+  #modalTraffic .traffic-col-tx,
+  #modalTraffic .traffic-col-tx strong,
+  #modalTraffic .traffic-col-tx span,
+  #modalTraffic .traffic-col-tx div {
+    color: #007bff;
+    font-weight: 700;
+  }
+  #modalPppoeActive .pppoe-active-table-wrap {
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+  }
+  #modalPppoeActive .pppoe-active-table-wrap .table thead th {
+    border-bottom: 1px solid #dee2e6;
+    border-top: none;
+  }
+  #modalPppoeActive .pppoe-active-table-wrap .table td,
+  #modalPppoeActive .pppoe-active-table-wrap .table th {
+    border-left: none;
+    border-right: none;
+  }
+  #modalPppoeActive .modal-footer {
+    border-top: 1px solid #dee2e6;
+  }
+  #modalPppoeActive .pppoe-col-upload,
+  #modalPppoeActive .pppoe-col-upload small {
+    color: #28a745;
+    font-weight: 700;
+  }
+  #modalPppoeActive .pppoe-col-download,
+  #modalPppoeActive .pppoe-col-download small {
+    color: #007bff;
+    font-weight: 700;
+  }
+  #modalPppoeActive .pppoe-col-ip {
+    color: #dc3545;
+    font-weight: 700;
+  }
+  #modalPppoeActive .pppoe-col-uptime {
+    color: #d97706;
+    font-weight: 700;
+  }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+$(function() {
+  let editMode = false;
+  let statusTimer = null;
+  let trafficTimer = null;
+  let trafficRouterId = null;
+  let trafficChart = null;
+  const STATUS_INTERVAL = 5 * 60 * 1000;
+  const TRAFFIC_INTERVAL = 1000;
+  const TRAFFIC_MAX_POINTS = 60;
+  const PPPOE_ACTIVE_INTERVAL = 10 * 1000;
+  let pppoeActiveRouterId = null;
+  let pppoeActiveTimer = null;
+
+  function parseBps(val) {
+    const n = parseInt(String(val || '0').replace(/[^\d]/g, ''), 10);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function formatBps(bps) {
+    const n = parseBps(bps);
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + ' Gbps';
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + ' Mbps';
+    if (n >= 1e3) return (n / 1e3).toFixed(2) + ' Kbps';
+    return n + ' bps';
+  }
+
+  function formatBytes(bytes) {
+    const n = parseInt(bytes, 10) || 0;
+    if (n >= 1099511627776) return (n / 1099511627776).toFixed(2) + ' TB';
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(2) + ' KB';
+    return n + ' B';
+  }
+
+  function stopPppoeActiveRefresh() {
+    if (pppoeActiveTimer) {
+      clearInterval(pppoeActiveTimer);
+      pppoeActiveTimer = null;
+    }
+  }
+
+  function renderPppoeActiveTable(rows) {
+    const $body = $('#pppoeActiveBody');
+    if (!rows || rows.length === 0) {
+      $body.html('<tr><td colspan="5" class="text-center text-muted py-4">Tidak ada PPPoE yang sedang terhubung</td></tr>');
+      return;
+    }
+    const html = rows.map(function(r) {
+      return '<tr>' +
+        '<td><strong>' + escHtml(r.name || '-') + '</strong></td>' +
+        '<td class="pppoe-col-ip">' + escHtml(r.ip || '-') + '</td>' +
+        '<td class="text-right pppoe-col-upload">' + formatBytes(r.upload_total) + '</td>' +
+        '<td class="text-right pppoe-col-download">' + formatBytes(r.download_total) + '</td>' +
+        '<td class="pppoe-col-uptime">' + escHtml(r.uptime || '-') + '</td>' +
+        '</tr>';
+    }).join('');
+    $body.html(html);
+  }
+
+  function loadPppoeActiveList() {
+    if (!pppoeActiveRouterId) return;
+    const $btn = $('#btnRefreshPppoeActive').prop('disabled', true);
+    $('#btnRefreshPppoeActive i').addClass('fa-spin');
+    $('#pppoeActiveError').addClass('d-none').text('');
+
+    $.getJSON('/router/' + pppoeActiveRouterId + '/pppoe-active')
+      .done(function(r) {
+        if (!r.ok) return;
+        renderPppoeActiveTable(r.data);
+        const count = (r.data && r.data.length) || 0;
+        const t = r.checked_at ? new Date(r.checked_at) : new Date();
+        $('#pppoeActiveMeta').text(count + ' sesi aktif — diperbarui ' + t.toLocaleTimeString('id-ID'));
+      })
+      .fail(function(xhr) {
+        let msg = xhr.responseJSON?.error;
+        if (!msg) {
+          if (xhr.status === 404) msg = 'Endpoint tidak ditemukan. Restart server aplikasi.';
+          else if (xhr.status === 401) msg = 'Sesi login habis. Muat ulang halaman dan login kembali.';
+          else msg = 'Gagal memuat daftar PPPoE' + (xhr.status ? ' (HTTP ' + xhr.status + ')' : '');
+        }
+        $('#pppoeActiveError').removeClass('d-none').text(msg);
+        $('#pppoeActiveBody').html('<tr><td colspan="5" class="text-center text-danger py-4">' + escHtml(msg) + '</td></tr>');
+      })
+      .always(function() {
+        $btn.prop('disabled', false);
+        $('#btnRefreshPppoeActive i').removeClass('fa-spin');
+      });
+  }
+
+  function startPppoeActiveAutoRefresh() {
+    stopPppoeActiveRefresh();
+    if ($('#pppoeActiveAutoRefresh').is(':checked')) {
+      pppoeActiveTimer = setInterval(loadPppoeActiveList, PPPOE_ACTIVE_INTERVAL);
+    }
+  }
+
+  $('.btn-pppoe-active').on('click', function() {
+    pppoeActiveRouterId = $(this).data('id');
+    $('#pppoeActiveRouterName').text($(this).data('name'));
+    $('#pppoeActiveBody').html('<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i> Memuat...</td></tr>');
+    $('#pppoeActiveMeta').text('-');
+    $('#pppoeActiveError').addClass('d-none');
+    $('#modalPppoeActive').modal('show');
+    loadPppoeActiveList();
+    startPppoeActiveAutoRefresh();
+  });
+
+  $('#btnRefreshPppoeActive').on('click', loadPppoeActiveList);
+  $('#pppoeActiveAutoRefresh').on('change', startPppoeActiveAutoRefresh);
+
+  $('#modalPppoeActive').on('hidden.bs.modal', function() {
+    stopPppoeActiveRefresh();
+    pppoeActiveRouterId = null;
+  });
+
+  function showTrafficError(msg) {
+    $('#trafficError').removeClass('d-none').text(msg);
+  }
+
+  function hideTrafficError() {
+    $('#trafficError').addClass('d-none').text('');
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderInterfaceOptions(items) {
+    const opts = ['<option value="">— Pilih interface —</option>'];
+    const indentUnit = '\u00a0\u00a0\u00a0\u00a0';
+    items.forEach(function(i) {
+      const indent = indentUnit.repeat(i.depth || 0);
+      const flags = (i.flags || '-').padEnd(3, '\u00a0');
+      const label = indent + flags + ' ' + i.name;
+      const title = (i.type_label || i.type || '') + (i.parent ? ' \u2190 ' + i.parent : '');
+      opts.push(
+        '<option value="' + escHtml(i.name) + '" title="' + escHtml(title) + '">' +
+        escHtml(label) +
+        '</option>'
+      );
+    });
+    return opts.join('');
+  }
+
+  function destroyTrafficChart() {
+    if (trafficChart) {
+      trafficChart.destroy();
+      trafficChart = null;
+    }
+  }
+
+  function initTrafficChart() {
+    const ctx = document.getElementById('trafficChart');
+    if (!ctx || typeof Chart === 'undefined') return;
+    destroyTrafficChart();
+    trafficChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'RX',
+            data: [],
+            borderColor: '#28a745',
+            backgroundColor: 'rgba(40, 167, 69, 0.15)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 0,
+            pointStyle: 'circle',
+            borderWidth: 2,
+          },
+          {
+            label: 'TX',
+            data: [],
+            borderColor: '#17a2b8',
+            backgroundColor: 'rgba(23, 162, 184, 0.15)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 0,
+            pointStyle: 'circle',
+            borderWidth: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 150 },
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: {
+            display: true,
+            ticks: { maxTicksLimit: 8, maxRotation: 0 },
+          },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: 'Mbps' },
+            ticks: {
+              callback: function(v) {
+                if (v >= 1000) return (v / 1000).toFixed(1) + ' G';
+                if (v >= 1) return v.toFixed(1) + ' M';
+                if (v >= 0.001) return (v * 1000).toFixed(0) + ' K';
+                return '0';
+              },
+            },
+          },
+        },
+        plugins: {
+          legend: {
+            position: 'top',
+            labels: {
+              usePointStyle: true,
+              pointStyle: 'circle',
+              boxWidth: 10,
+              boxHeight: 10,
+              padding: 18,
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                return ctx.dataset.label + ': ' + formatBps(ctx.parsed.y * 1e6);
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  function resetTrafficChart() {
+    destroyTrafficChart();
+    initTrafficChart();
+  }
+
+  function pushTrafficChart(rx, tx) {
+    if (!trafficChart) initTrafficChart();
+    if (!trafficChart) return;
+    const label = new Date().toLocaleTimeString('id-ID', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    trafficChart.data.labels.push(label);
+    trafficChart.data.datasets[0].data.push(rx / 1e6);
+    trafficChart.data.datasets[1].data.push(tx / 1e6);
+    if (trafficChart.data.labels.length > TRAFFIC_MAX_POINTS) {
+      trafficChart.data.labels.shift();
+      trafficChart.data.datasets[0].data.shift();
+      trafficChart.data.datasets[1].data.shift();
+    }
+    trafficChart.update('none');
+  }
+
+  function stopTrafficMonitor() {
+    if (trafficTimer) {
+      clearInterval(trafficTimer);
+      trafficTimer = null;
+    }
+    $('#btnStopTraffic').addClass('d-none');
+    $('#trafficLiveBadge').removeClass('badge-success').addClass('badge-secondary')
+      .html('<i class="fas fa-pause"></i> Berhenti');
+  }
+
+  function pollTraffic() {
+    const iface = $('#trafficInterface').val();
+    if (!trafficRouterId || !iface) return;
+
+    $.getJSON('/router/' + trafficRouterId + '/traffic', { interface: iface })
+      .done(function(r) {
+        if (!r.ok || !r.data) return;
+        hideTrafficError();
+        const rx = parseBps(r.data.rx_bps);
+        const tx = parseBps(r.data.tx_bps);
+
+        $('#trafficRxBps').text(formatBps(rx));
+        $('#trafficTxBps').text(formatBps(tx));
+        $('#trafficRxPps').text(parseBps(r.data.rx_pps) + ' pps');
+        $('#trafficTxPps').text(parseBps(r.data.tx_pps) + ' pps');
+        pushTrafficChart(rx, tx);
+        $('#trafficDrops').html(
+          'Drop: <span class="traffic-col-rx">RX ' + escHtml(String(r.data.rx_drops || '0')) + '</span>' +
+          ' / <span class="traffic-col-tx">TX ' + escHtml(String(r.data.tx_drops || '0')) + '</span>'
+        );
+        const t = r.data.sampled_at ? new Date(r.data.sampled_at) : new Date();
+        $('#trafficUpdated').text('Update: ' + t.toLocaleTimeString('id-ID'));
+      })
+      .fail(function(xhr) {
+        showTrafficError(xhr.responseJSON?.error || 'Gagal membaca traffic');
+      });
+  }
+
+  function startTrafficMonitor() {
+    stopTrafficMonitor();
+    $('#trafficHint').addClass('d-none');
+    $('#trafficPanel').removeClass('d-none');
+    resetTrafficChart();
+    setTimeout(function() {
+      if (trafficChart) trafficChart.resize();
+    }, 150);
+    pollTraffic();
+    trafficTimer = setInterval(pollTraffic, TRAFFIC_INTERVAL);
+    $('#btnStopTraffic').removeClass('d-none');
+    $('#trafficLiveBadge').removeClass('badge-secondary').addClass('badge-success')
+      .html('<i class="fas fa-circle"></i> Live');
+  }
+
+  function loadTrafficInterfaces() {
+    if (!trafficRouterId) return;
+    const $sel = $('#trafficInterface');
+    $sel.prop('disabled', true).html('<option value="">Memuat...</option>');
+    $('#btnReloadInterfaces').prop('disabled', true);
+    hideTrafficError();
+    stopTrafficMonitor();
+    destroyTrafficChart();
+    $('#trafficPanel').addClass('d-none');
+    $('#trafficHint').removeClass('d-none').text('Memuat daftar interface...');
+
+    $.getJSON('/router/' + trafficRouterId + '/interfaces')
+      .done(function(r) {
+        if (!r.ok || !r.data || r.data.length === 0) {
+          $sel.html('<option value="">Tidak ada interface</option>');
+          $('#trafficHint').text('Tidak ada interface ditemukan di router ini.');
+          return;
+        }
+        $sel.html(renderInterfaceOptions(r.data)).prop('disabled', false);
+        $('#btnReloadInterfaces').prop('disabled', false);
+        $('#trafficHint').text('Pilih interface untuk mulai monitoring real-time.');
+      })
+      .fail(function(xhr) {
+        $sel.html('<option value="">Gagal memuat</option>');
+        showTrafficError(xhr.responseJSON?.error || 'Gagal memuat daftar interface');
+        $('#trafficHint').text('Gagal memuat interface. Coba muat ulang.');
+      });
+  }
+
+  $('.btn-traffic').on('click', function() {
+    trafficRouterId = $(this).data('id');
+    $('#trafficRouterName').text($(this).data('name'));
+    $('#trafficInterface').val('').prop('disabled', true);
+    $('#trafficPanel').addClass('d-none');
+    $('#trafficHint').removeClass('d-none').text('Memuat daftar interface...');
+    hideTrafficError();
+    stopTrafficMonitor();
+    $('#modalTraffic').modal('show');
+    loadTrafficInterfaces();
+  });
+
+  $('#btnReloadInterfaces').on('click', loadTrafficInterfaces);
+
+  $('#trafficInterface').on('change', function() {
+    const val = $(this).val();
+    stopTrafficMonitor();
+    destroyTrafficChart();
+    $('#trafficPanel').addClass('d-none');
+    if (!val) {
+      $('#trafficHint').removeClass('d-none').text('Pilih interface untuk mulai monitoring real-time.');
+      return;
+    }
+    $('#trafficHint').addClass('d-none');
+    startTrafficMonitor();
+  });
+
+  $('#btnStopTraffic').on('click', function() {
+    stopTrafficMonitor();
+    $('#trafficHint').removeClass('d-none').text('Monitoring dihentikan. Pilih interface lagi untuk melanjutkan.');
+  });
+
+  $('#modalTraffic').on('shown.bs.modal', function() {
+    if (trafficChart) trafficChart.resize();
+  });
+
+  $('#modalTraffic').on('hidden.bs.modal', function() {
+    stopTrafficMonitor();
+    destroyTrafficChart();
+    trafficRouterId = null;
+  });
+
+  function renderOnlineStatus(item) {
+    const $cell = $('.cell-online-status[data-id="' + item.id + '"]');
+    if (!$cell.length) return;
+
+    if (item.online) {
+      const ms = item.latency_ms != null ? ' (' + item.latency_ms + ' ms)' : '';
+      $cell.html('<span class="badge badge-success"><i class="fas fa-circle"></i> Online' + ms + '</span>');
+    } else {
+      $cell.html('<span class="badge badge-danger"><i class="fas fa-circle"></i> Offline</span>');
+    }
+  }
+
+  function setStatusLoading() {
+    $('.cell-online-status').each(function() {
+      $(this).html('<span class="badge badge-secondary"><i class="fas fa-spinner fa-spin"></i> Cek...</span>');
+    });
+    $('#statusLastCheck').text('Mengecek ping...');
+    $('#btnRefreshStatus i').addClass('fa-spin');
+  }
+
+  function refreshOnlineStatus() {
+    if ($('.cell-online-status').length === 0) return;
+
+    setStatusLoading();
+    $.getJSON('/router/status')
+      .done(function(r) {
+        if (r.ok && r.data) {
+          r.data.forEach(renderOnlineStatus);
+        }
+        const t = r.checked_at ? new Date(r.checked_at) : new Date();
+        $('#statusLastCheck').text('Dicek: ' + t.toLocaleTimeString('id-ID') + ' (auto 5 menit)');
+      })
+      .fail(function() {
+        $('.cell-online-status').html('<span class="badge badge-warning">?</span>');
+        $('#statusLastCheck').text('Gagal cek status');
+      })
+      .always(function() {
+        $('#btnRefreshStatus i').removeClass('fa-spin');
+      });
+  }
+
+  $('#btnRefreshStatus').on('click', refreshOnlineStatus);
+  refreshOnlineStatus();
+  statusTimer = setInterval(refreshOnlineStatus, STATUS_INTERVAL);
+
+  function getModalData() {
+    return {
+      id: $('#mtId').val(),
+      name: $('#mtName').val(),
+      host: $('#mtHost').val(),
+      port: $('#mtPort').val(),
+      username: $('#mtUsername').val(),
+      password: $('#mtPassword').val(),
+      use_ssl: $('#mtSsl').is(':checked') ? '1' : '0',
+      set_active: $('#mtSetActive').is(':checked') ? '1' : '0',
+    };
+  }
+
+  function resetModal() {
+    editMode = false;
+    $('#formMikrotik')[0].reset();
+    $('#mtId').val('');
+    $('#mtPort').val('8728');
+    $('#mtUsername').val('admin');
+    $('#mtSsl').prop('checked', false);
+    $('#mtSetActive').prop('checked', true);
+    $('#wrapSetActive').show();
+    $('#mtPassword').attr('placeholder', 'Wajib diisi saat tambah').prop('required', true);
+    $('#modalMikrotikTitle').text('Tambah Router');
+  }
+
+  $('#btnAddMikrotik').on('click', function() {
+    resetModal();
+    $('#modalMikrotik').modal('show');
+  });
+
+  $('.btn-edit').on('click', function() {
+    const d = $(this).data('device');
+    editMode = true;
+    $('#mtId').val(d.id);
+    $('#mtName').val(d.name);
+    $('#mtHost').val(d.host);
+    $('#mtPort').val(d.port);
+    $('#mtUsername').val(d.username);
+    $('#mtPassword').val('').attr('placeholder', 'Kosongkan jika tidak diubah').prop('required', false);
+    $('#mtSsl').prop('checked', !!d.use_ssl);
+    $('#wrapSetActive').hide();
+    $('#modalMikrotikTitle').text('Edit Router');
+    $('#modalMikrotik').modal('show');
+  });
+
+  $('#btnModalTest').on('click', function() {
+    const data = getModalData();
+    if (!data.host) {
+      Swal.fire('Perhatian', 'Host wajib diisi', 'warning');
+      return;
+    }
+    const $btn = $(this).prop('disabled', true);
+    $.post('/router/test', data)
+      .done(function(r) {
+        Swal.fire('Berhasil', r.message + (r.identity ? ' — ' + r.identity.name : ''), 'success');
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Koneksi gagal', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('#formMikrotik').on('submit', function(e) {
+    e.preventDefault();
+    const data = getModalData();
+    const $btn = $('#btnModalSave').prop('disabled', true);
+    const url = editMode ? '/router/' + data.id : '/router';
+    const method = editMode ? 'PUT' : 'POST';
+
+    $.ajax({ url, method, data })
+      .done(function(r) {
+        $('#modalMikrotik').modal('hide');
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Gagal menyimpan', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('.btn-test').on('click', function() {
+    const id = $(this).data('id');
+    const $btn = $(this).prop('disabled', true);
+    $.post('/router/' + id + '/test')
+      .done(function(r) {
+        Swal.fire('Berhasil', r.message + (r.identity ? ' — ' + r.identity.name : ''), 'success');
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Koneksi gagal', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('.btn-set-active').on('click', function() {
+    const id = $(this).data('id');
+    $.post('/router/' + id + '/active')
+      .done(function(r) {
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+      });
+  });
+
+  $('.btn-delete').on('click', function() {
+    const id = $(this).data('id');
+    const name = $(this).data('name');
+    Swal.fire({
+      title: 'Hapus router?',
+      text: name,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Hapus',
+      confirmButtonColor: '#d33',
+    }).then(function(result) {
+      if (result.isConfirmed) {
+        $.ajax({ url: '/router/' + id, method: 'DELETE' })
+          .done(function(r) {
+            Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+          })
+          .fail(function(xhr) {
+            Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+          });
+      }
+    });
+  });
+
+  $(window).on('beforeunload', function() {
+    if (statusTimer) clearInterval(statusTimer);
+    stopTrafficMonitor();
+    stopPppoeActiveRefresh();
+  });
+});
+</script>

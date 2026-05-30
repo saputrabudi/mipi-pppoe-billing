@@ -1,0 +1,27 @@
+{
+  "name": "api-pppoe-mikrotik",
+  "version": "1.0.0",
+  "description": "Billing system PPPoE dengan API MikroTik",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node app.js",
+    "rebuild": "npm rebuild better-sqlite3",
+    "postinstall": "npm rebuild better-sqlite3 || true"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["pppoe", "mikrotik", "billing", "api"],
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "express-ejs-layouts": "^2.5.1",
+    "ejs": "^3.1.10",
+    "node-cron": "^3.0.3",
+    "node-routeros": "^1.6.9"
+  }
+}

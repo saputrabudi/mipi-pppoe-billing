@@ -1,0 +1,306 @@
+<%
+  var routerList = (typeof routers !== 'undefined' && routers) ? routers : [];
+  var monthVal = (typeof defaultMonth !== 'undefined' && defaultMonth) ? defaultMonth : '';
+%>
+
+<div class="row mb-3">
+  <div class="col-lg-4 col-md-6 mb-2">
+    <div class="info-box mb-0">
+      <span class="info-box-icon bg-success"><i class="fas fa-money-bill-wave"></i></span>
+      <div class="info-box-content">
+        <span class="info-box-text">Total Pendapatan</span>
+        <span class="info-box-number" id="statTotal">Rp 0</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4 col-md-6 mb-2">
+    <div class="info-box mb-0">
+      <span class="info-box-icon bg-info"><i class="fas fa-receipt"></i></span>
+      <div class="info-box-content">
+        <span class="info-box-text">Jumlah Transaksi</span>
+        <span class="info-box-number" id="statCount">0</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4 col-md-6 mb-2">
+    <div class="info-box mb-0">
+      <span class="info-box-icon bg-warning"><i class="fas fa-calculator"></i></span>
+      <div class="info-box-content">
+        <span class="info-box-text">Rata-rata / Transaksi</span>
+        <span class="info-box-number" id="statAverage">Rp 0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-lg-8 mb-3">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-chart-bar"></i> Pendapatan Harian</h3>
+      </div>
+      <div class="card-body">
+        <div id="chartDailyWrap" style="position:relative; height:280px;">
+          <canvas id="chartDaily"></canvas>
+        </div>
+        <div id="chartDailyEmpty" class="text-center text-muted py-5 d-none">
+          <i class="fas fa-chart-bar fa-2x mb-2"></i>
+          <p class="mb-0">Belum ada pendapatan pada periode ini.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4 mb-3">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-chart-pie"></i> Per Profile</h3>
+      </div>
+      <div class="card-body">
+        <div id="chartProfileWrap" style="position:relative; height:280px;">
+          <canvas id="chartProfile"></canvas>
+        </div>
+        <div id="chartProfileEmpty" class="text-center text-muted py-5 d-none">
+          <i class="fas fa-chart-pie fa-2x mb-2"></i>
+          <p class="mb-0">Belum ada data profile.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><i class="fas fa-list"></i> Detail Pendapatan — <span id="tablePeriodLabel"><%= monthVal %></span></h3>
+    <div class="card-tools d-flex align-items-center">
+      <label class="mb-0 mr-1 text-sm text-muted">Periode:</label>
+      <input type="month" id="filterMonth" class="form-control form-control-sm mr-2" style="width:auto;" value="<%= monthVal %>">
+      <% if (routerList.length > 0) { %>
+      <label class="mb-0 mr-1 text-sm text-muted">Router:</label>
+      <select id="filterRouterId" class="form-control form-control-sm mr-2" style="width:auto; min-width:160px;">
+        <option value="" selected>Semua Router</option>
+        <% routerList.forEach(function(r) { %>
+          <option value="<%= r.id %>"><%= r.name %></option>
+        <% }); %>
+      </select>
+      <% } %>
+      <button type="button" class="btn btn-sm btn-info" id="btnRefresh">
+        <i class="fas fa-sync"></i> Muat
+      </button>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-striped table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Router</th>
+          <th>Username</th>
+          <th>Profile</th>
+          <th>Tipe</th>
+          <th>Waktu</th>
+          <th class="text-right">Nominal</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr>
+          <td colspan="7" class="text-center text-muted py-4">
+            <i class="fas fa-spinner fa-spin"></i> Memuat...
+          </td>
+        </tr>
+      </tbody>
+      <tfoot class="bg-light">
+        <tr>
+          <th colspan="5" class="text-right">Total Periode</th>
+          <th class="text-right text-nowrap" id="tableTotal">Rp 0</th>
+          <th></th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+$(function() {
+  const TYPE_LABELS = { new: 'Baru', extend: 'Perpanjang' };
+  const CHART_COLORS = [
+    '#28a745', '#17a2b8', '#ffc107', '#dc3545', '#6f42c1',
+    '#fd7e14', '#20c997', '#007bff', '#6610f2', '#e83e8c'
+  ];
+
+  let chartDaily = null;
+  let chartProfile = null;
+
+  function fmtRp(n) {
+    return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  }
+
+  function fmtDateTime(iso) {
+    if (!iso) return '-';
+    const raw = String(iso).replace(' ', 'T');
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function fmtDayLabel(dayStr) {
+    if (!dayStr) return '-';
+    const d = new Date(dayStr + 'T00:00:00');
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+  }
+
+  function escHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function destroyChart(chart) {
+    if (chart) chart.destroy();
+    return null;
+  }
+
+  function renderDailyChart(byDay) {
+    const hasData = byDay && byDay.length > 0;
+    $('#chartDailyWrap').toggleClass('d-none', !hasData);
+    $('#chartDailyEmpty').toggleClass('d-none', hasData);
+    chartDaily = destroyChart(chartDaily);
+    if (!hasData) return;
+
+    chartDaily = new Chart(document.getElementById('chartDaily'), {
+      type: 'bar',
+      data: {
+        labels: byDay.map(function(r) { return fmtDayLabel(r.day); }),
+        datasets: [{
+          label: 'Pendapatan (Rp)',
+          data: byDay.map(function(r) { return r.amount; }),
+          backgroundColor: 'rgba(40, 167, 69, 0.75)',
+          borderColor: '#28a745',
+          borderWidth: 1,
+          borderRadius: 4,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) { return fmtRp(ctx.parsed.y); }
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: function(v) {
+                if (v >= 1000000) return (v / 1000000).toFixed(1) + ' jt';
+                if (v >= 1000) return (v / 1000).toFixed(0) + ' rb';
+                return v;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function renderProfileChart(byProfile) {
+    const hasData = byProfile && byProfile.some(function(r) { return r.amount > 0; });
+    $('#chartProfileWrap').toggleClass('d-none', !hasData);
+    $('#chartProfileEmpty').toggleClass('d-none', hasData);
+    chartProfile = destroyChart(chartProfile);
+    if (!hasData) return;
+
+    const filtered = byProfile.filter(function(r) { return r.amount > 0; });
+    const labels = filtered.map(function(r) { return r.profile_name; });
+    const amounts = filtered.map(function(r) { return r.amount; });
+    const colors = labels.map(function(_, i) { return CHART_COLORS[i % CHART_COLORS.length]; });
+
+    chartProfile = new Chart(document.getElementById('chartProfile'), {
+      type: 'doughnut',
+      data: {
+        labels: labels,
+        datasets: [{ data: amounts, backgroundColor: colors, borderWidth: 1 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                const total = ctx.dataset.data.reduce(function(a, b) { return a + b; }, 0);
+                const pct = total ? Math.round((ctx.parsed / total) * 100) : 0;
+                return ctx.label + ': ' + fmtRp(ctx.parsed) + ' (' + pct + '%)';
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function renderTable(transactions, total) {
+    const $body = $('#tableBody');
+    if (!transactions || transactions.length === 0) {
+      $body.html('<tr><td colspan="7" class="text-center text-muted py-4">Belum ada transaksi pada periode ini.<br><small class="text-muted">Pendapatan dihitung dari PPPoE User baru dan perpanjangan masa aktif.</small></td></tr>');
+      $('#tableTotal').text(fmtRp(0));
+      return;
+    }
+
+    let html = '';
+    transactions.forEach(function(t) {
+      const typeLabel = TYPE_LABELS[t.trans_type] || t.trans_type;
+      const badgeClass = t.trans_type === 'new' ? 'badge-success' : 'badge-info';
+      html += '<tr class="row-data">' +
+        '<td><span class="badge badge-primary">' + escHtml(t.router_name || '-') + '</span></td>' +
+        '<td><strong>' + escHtml(t.username) + '</strong></td>' +
+        '<td>' + escHtml(t.profile_name || '-') + '</td>' +
+        '<td><span class="badge ' + badgeClass + '">' + escHtml(typeLabel) + '</span></td>' +
+        '<td class="text-nowrap">' + escHtml(fmtDateTime(t.created_at)) + '</td>' +
+        '<td class="text-right text-nowrap"><strong>' + escHtml(fmtRp(t.amount)) + '</strong></td>' +
+        '<td class="text-muted text-sm">' + escHtml(t.note || '-') + '</td>' +
+        '</tr>';
+    });
+    $body.html(html);
+    $('#tableTotal').text(fmtRp(total));
+  }
+
+  function loadSummary() {
+    const month = $('#filterMonth').val();
+    const routerId = $('#filterRouterId').val() || '';
+    $('#tablePeriodLabel').text(month || '-');
+    $('#tableBody').html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i> Memuat...</td></tr>');
+
+    $.getJSON('/accounting/api/summary', { month: month, router_id: routerId })
+      .done(function(res) {
+        if (!res.ok || !res.data) return;
+        const d = res.data;
+        $('#statTotal').text(fmtRp(d.total));
+        $('#statCount').text(Number(d.count || 0).toLocaleString('id-ID'));
+        $('#statAverage').text(fmtRp(d.average));
+        renderDailyChart(d.byDay);
+        renderProfileChart(d.byProfile);
+        renderTable(d.transactions, d.total);
+      })
+      .fail(function(xhr) {
+        const msg = xhr.responseJSON?.error || 'Gagal memuat data accounting';
+        $('#tableBody').html('<tr><td colspan="7" class="text-center text-danger py-4">' + escHtml(msg) + '</td></tr>');
+        Swal.fire('Gagal', msg, 'error');
+      });
+  }
+
+  $('#filterMonth, #filterRouterId').on('change', loadSummary);
+  $('#btnRefresh').on('click', loadSummary);
+  loadSummary();
+});
+</script>

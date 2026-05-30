@@ -1,0 +1,304 @@
+<% if (mtError) { %>
+<div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> MikroTik: <%= mtError %></div>
+<% } %>
+
+<%
+  var routerList = (typeof routers !== 'undefined' && routers) ? routers : [];
+  var profileList = (typeof profiles !== 'undefined' && profiles) ? profiles : [];
+  var poolList = (typeof pools !== 'undefined' && pools) ? pools : [];
+%>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><i class="fas fa-sliders-h"></i> Daftar PPPoE Profile</h3>
+    <div class="card-tools d-flex align-items-center">
+      <% if (routerList.length > 0) { %>
+      <label class="mb-0 mr-1 text-sm text-muted">Router:</label>
+      <select id="filterRouterId" class="form-control form-control-sm mr-2" style="width:auto; min-width:160px;">
+        <option value="" selected>Semua Router</option>
+        <% routerList.forEach(function(r) { %>
+          <option value="<%= r.id %>"><%= r.name %></option>
+        <% }); %>
+      </select>
+      <% } %>
+      <button type="button" class="btn btn-sm btn-info mr-1" id="btnSync" <%= routerList.length === 0 ? 'disabled' : '' %>>
+        <i class="fas fa-sync"></i> Sync
+      </button>
+      <button type="button" class="btn btn-sm btn-success" id="btnAddProfile" <%= routerList.length === 0 ? 'disabled' : '' %>>
+        <i class="fas fa-plus"></i> Tambah Profile
+      </button>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-striped table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Router</th>
+          <th>Nama</th>
+          <th>Rate Limit</th>
+          <th>Pool</th>
+          <th>Harga</th>
+          <th>Masa Aktif</th>
+          <th width="100">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <% if (profileList.length === 0) { %>
+          <tr class="row-empty">
+            <td colspan="7" class="text-center text-muted py-4">
+              <% if (routerList.length === 0) { %>
+                Belum ada router. Tambahkan di menu <a href="/router">Router</a> terlebih dahulu.
+              <% } else { %>
+                Belum ada profile. Klik <strong>Tambah Profile</strong> untuk menambahkan.
+              <% } %>
+            </td>
+          </tr>
+        <% } %>
+        <% profileList.forEach(function(p) { %>
+          <tr class="row-data" data-router-id="<%= p.router_id || '' %>">
+            <td>
+              <span class="badge badge-primary"><%= p.router_name || '-' %></span>
+            </td>
+            <td><strong><%= p.name %></strong></td>
+            <td><code><%= p.rate_limit || '-' %></code></td>
+            <td><%= p.remote_address || '-' %></td>
+            <td>Rp <%= Number(p.price).toLocaleString('id-ID') %></td>
+            <td><%= p.active_days %> hari</td>
+            <td>
+              <button class="btn btn-xs btn-info btn-edit" data-profile='<%- JSON.stringify(p) %>' title="Edit">
+                <i class="fas fa-edit"></i>
+              </button>
+              <button class="btn btn-xs btn-danger btn-delete" data-id="<%= p.id %>" data-name="<%= p.name %>" title="Hapus">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        <% }); %>
+        <tr id="filterEmptyRow" class="d-none">
+          <td colspan="7" class="text-center text-muted py-4">Tidak ada profile untuk router yang dipilih.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Tambah Profile -->
+<div class="modal fade" id="modalProfile" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <form id="formProfile">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="fas fa-plus"></i> Tambah PPPoE Profile</h5>
+          <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Router Tujuan <span class="text-danger">*</span></label>
+            <select name="router_id" id="profileRouterId" class="form-control" required>
+              <option value="">-- Pilih Router --</option>
+              <% routerList.forEach(function(r) { %>
+                <option value="<%= r.id %>"><%= r.name %></option>
+              <% }); %>
+            </select>
+          </div>
+          <div class="row">
+            <div class="col-md-6">
+              <div class="form-group">
+                <label>Nama Profile <span class="text-danger">*</span></label>
+                <input type="text" name="name" id="profileName" class="form-control" placeholder="10Mbps" required>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-group">
+                <label>Rate Limit</label>
+                <input type="text" name="rate_limit" id="profileRate" class="form-control" placeholder="10M/10M">
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-6">
+              <div class="form-group">
+                <label>Local Address</label>
+                <input type="text" name="local_address" id="profileLocal" class="form-control" placeholder="10.10.10.1">
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="form-group">
+                <label>Remote Address (Pool)</label>
+                <select name="remote_address" id="profilePool" class="form-control">
+                  <option value="">-- Pilih Pool --</option>
+                  <% poolList.forEach(function(p) { %>
+                    <option value="<%= p.name %>" data-router-id="<%= p.router_id || '' %>"><%= p.name %></option>
+                  <% }); %>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Harga (Rp)</label>
+                <input type="number" name="price" id="profilePrice" class="form-control" value="150000" min="0">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Masa Aktif (hari)</label>
+                <input type="number" name="active_days" id="profileDays" class="form-control" value="30" min="1">
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="form-group">
+                <label>Komentar</label>
+                <input type="text" name="comment" id="profileComment" class="form-control">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-success" id="btnSaveProfile">
+            <i class="fas fa-save"></i> Buat di MikroTik
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+$(function() {
+  function applyRouterFilter() {
+    const rid = String($('#filterRouterId').val() || '');
+    let visible = 0;
+    $('#tableBody tr.row-data').each(function() {
+      const rowRid = String($(this).data('router-id') || '');
+      const show = !rid || rowRid === rid;
+      $(this).toggle(show);
+      if (show) visible++;
+    });
+    const hasData = $('#tableBody tr.row-data').length > 0;
+    $('#tableBody tr.row-empty').toggle(!rid && !hasData);
+    $('#filterEmptyRow').toggle(!!rid && hasData && visible === 0);
+  }
+
+  $('#filterRouterId').on('change', applyRouterFilter);
+  applyRouterFilter();
+
+  function getSelectedRouterId() {
+    return $('#filterRouterId').val();
+  }
+
+  function filterPoolByRouter(routerId) {
+    $('#profilePool option').each(function() {
+      const $opt = $(this);
+      if (!$opt.val()) return;
+      const rid = String($opt.data('router-id') || '');
+      $opt.toggle(!routerId || rid === String(routerId));
+    });
+    $('#profilePool').val('');
+  }
+
+  $('#profileRouterId').on('change', function() {
+    filterPoolByRouter($(this).val());
+  });
+
+  $('#btnAddProfile').on('click', function() {
+    $('#profileName, #profileRate, #profileLocal, #profileComment').val('');
+    $('#profilePrice').val('150000');
+    $('#profileDays').val('30');
+    $('#profileRouterId').val(getSelectedRouterId() || '');
+    filterPoolByRouter($('#profileRouterId').val());
+    $('#modalProfile').modal('show');
+  });
+
+  $('#formProfile').on('submit', function(e) {
+    e.preventDefault();
+    const payload = {
+      router_id: $('#profileRouterId').val(),
+      name: $('#profileName').val().trim(),
+      rate_limit: $('#profileRate').val().trim(),
+      local_address: $('#profileLocal').val().trim(),
+      remote_address: $('#profilePool').val(),
+      price: $('#profilePrice').val(),
+      active_days: $('#profileDays').val(),
+      comment: $('#profileComment').val().trim(),
+    };
+    if (!payload.router_id) {
+      Swal.fire('Perhatian', 'Pilih router tujuan', 'warning');
+      return;
+    }
+    if (!payload.name) {
+      Swal.fire('Perhatian', 'Nama profile wajib diisi', 'warning');
+      return;
+    }
+    const $btn = $('#btnSaveProfile').prop('disabled', true);
+    $.post('/profiles', payload)
+      .done(function(r) {
+        $('#modalProfile').modal('hide');
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('#btnSync').on('click', function() {
+    const routerId = getSelectedRouterId();
+    if (!routerId) return Swal.fire('Perhatian', 'Pilih router spesifik untuk sync (bukan Semua Router)', 'warning');
+    const $btn = $(this).prop('disabled', true);
+    $.post('/profiles/sync', { router_id: routerId })
+      .done(function(r) {
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('.btn-delete').on('click', function() {
+    const id = $(this).data('id');
+    const name = $(this).data('name');
+    Swal.fire({ title: 'Hapus profile?', text: name, icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33' })
+      .then(function(r) {
+        if (r.isConfirmed) {
+          $.ajax({ url: '/profiles/' + id, method: 'DELETE' })
+            .done(function(res) { Swal.fire('Berhasil', res.message, 'success').then(function() { location.reload(); }); })
+            .fail(function(xhr) { Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error'); });
+        }
+      });
+  });
+
+  $('.btn-edit').on('click', function() {
+    const p = $(this).data('profile');
+    Swal.fire({
+      title: 'Edit Profile: ' + p.name,
+      html: `
+        <div class="text-left">
+          <div class="form-group"><label>Rate Limit</label><input id="sw-rate" class="swal2-input" value="${p.rate_limit || ''}"></div>
+          <div class="form-group"><label>Harga</label><input id="sw-price" type="number" class="swal2-input" value="${p.price}"></div>
+          <div class="form-group"><label>Masa Aktif (hari)</label><input id="sw-days" type="number" class="swal2-input" value="${p.active_days}"></div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Simpan',
+      preConfirm: () => ({
+        rate_limit: document.getElementById('sw-rate').value,
+        price: document.getElementById('sw-price').value,
+        active_days: document.getElementById('sw-days').value,
+        local_address: p.local_address,
+        remote_address: p.remote_address,
+        comment: p.comment
+      })
+    }).then(function(result) {
+      if (result.isConfirmed) {
+        $.ajax({ url: '/profiles/' + p.id, method: 'PUT', data: result.value })
+          .done(function(r) { Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); }); })
+          .fail(function(xhr) { Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error'); });
+      }
+    });
+  });
+});
+</script>

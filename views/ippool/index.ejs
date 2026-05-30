@@ -1,0 +1,327 @@
+<% if (mtError) { %>
+<div class="alert alert-warning"><i class="fas fa-exclamation-triangle"></i> MikroTik: <%= mtError %></div>
+<% } %>
+
+<%
+  var routerList = (typeof routers !== 'undefined' && routers) ? routers : [];
+  var poolList = (typeof pools !== 'undefined' && pools) ? pools : [];
+%>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><i class="fas fa-layer-group"></i> Daftar IP Pool</h3>
+    <div class="card-tools d-flex align-items-center">
+      <% if (routerList.length > 0) { %>
+      <label class="mb-0 mr-1 text-sm text-muted">Router:</label>
+      <select id="filterRouterId" class="form-control form-control-sm mr-2" style="width:auto; min-width:160px;">
+        <option value="" selected>Semua Router</option>
+        <% routerList.forEach(function(r) { %>
+          <option value="<%= r.id %>"><%= r.name %></option>
+        <% }); %>
+      </select>
+      <% } %>
+      <button type="button" class="btn btn-sm btn-info mr-1" id="btnSync" <%= routerList.length === 0 ? 'disabled' : '' %>>
+        <i class="fas fa-sync"></i> Sync
+      </button>
+      <button type="button" class="btn btn-sm btn-primary" id="btnAddPool" <%= routerList.length === 0 ? 'disabled' : '' %>>
+        <i class="fas fa-plus"></i> Tambah IP Pool
+      </button>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-striped table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Router</th>
+          <th>Nama</th>
+          <th>Ranges</th>
+          <th class="text-right" style="white-space:nowrap;">Used</th>
+          <th width="80">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <% if (poolList.length === 0) { %>
+          <tr class="row-empty">
+            <td colspan="5" class="text-center text-muted py-4">
+              <% if (routerList.length === 0) { %>
+                Belum ada router. Tambahkan di menu <a href="/router">Router</a> terlebih dahulu.
+              <% } else { %>
+                Belum ada pool. Klik <strong>Tambah IP Pool</strong> untuk menambahkan.
+              <% } %>
+            </td>
+          </tr>
+        <% } %>
+        <% poolList.forEach(function(p) { %>
+          <tr class="row-data" data-pool-id="<%= p.id %>" data-router-id="<%= p.router_id || '' %>" data-ranges="<%= p.ranges || '' %>">
+            <td>
+              <span class="badge badge-primary"><%= p.router_name || '-' %></span>
+            </td>
+            <td><strong><%= p.name %></strong></td>
+            <td><code><%= p.ranges %></code></td>
+            <td class="text-right cell-used text-nowrap">
+              <span class="text-muted"><i class="fas fa-spinner fa-spin fa-sm"></i></span>
+            </td>
+            <td>
+              <button class="btn btn-xs btn-danger btn-delete" data-id="<%= p.id %>" data-name="<%= p.name %>" title="Hapus">
+                <i class="fas fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        <% }); %>
+        <tr id="filterEmptyRow" class="d-none">
+          <td colspan="5" class="text-center text-muted py-4">Tidak ada IP Pool untuk router yang dipilih.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Tambah IP Pool -->
+<div class="modal fade" id="modalPool" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <form id="formPool">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="fas fa-plus"></i> Tambah IP Pool</h5>
+          <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-group">
+            <label>Router Tujuan <span class="text-danger">*</span></label>
+            <select name="router_id" id="poolRouterId" class="form-control" required>
+              <option value="">-- Pilih Router --</option>
+              <% routerList.forEach(function(r) { %>
+                <option value="<%= r.id %>"><%= r.name %></option>
+              <% }); %>
+            </select>
+            <small class="text-muted">IP Pool akan dibuat di router MikroTik yang dipilih</small>
+          </div>
+          <div class="form-group">
+            <label>Nama Pool <span class="text-danger">*</span></label>
+            <input type="text" name="name" id="poolName" class="form-control" placeholder="pool-pppoe" required>
+          </div>
+          <div class="form-group">
+            <label>Ranges <span class="text-danger">*</span></label>
+            <input type="text" name="ranges" id="poolRanges" class="form-control" placeholder="10.10.10.2-10.10.10.254" required>
+            <small class="text-muted">Format: IP_awal-IP_akhir (contoh: 192.168.10.10-192.168.10.200)</small>
+          </div>
+          <div class="form-group mb-0">
+            <label>Komentar</label>
+            <input type="text" name="comment" id="poolComment" class="form-control" placeholder="Opsional">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSavePool">
+            <i class="fas fa-save"></i> Buat di MikroTik
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+$(function() {
+  function applyRouterFilter() {
+    const rid = String($('#filterRouterId').val() || '');
+    let visible = 0;
+    $('#tableBody tr.row-data').each(function() {
+      const rowRid = String($(this).data('router-id') || '');
+      const show = !rid || rowRid === rid;
+      $(this).toggle(show);
+      if (show) visible++;
+    });
+    const hasData = $('#tableBody tr.row-data').length > 0;
+    $('#tableBody tr.row-empty').toggle(!rid && !hasData);
+    $('#filterEmptyRow').toggle(!!rid && hasData && visible === 0);
+  }
+
+  $('#filterRouterId').on('change', applyRouterFilter);
+  applyRouterFilter();
+
+  function getSelectedRouterId() {
+    return $('#filterRouterId').val();
+  }
+
+  function countIpsInRange(ranges) {
+    if (!ranges) return 0;
+    function ipToLong(ip) {
+      const parts = String(ip).trim().split('.');
+      if (parts.length !== 4) return null;
+      const nums = parts.map(function(p) { return parseInt(p, 10); });
+      if (nums.some(function(n) { return !Number.isFinite(n) || n < 0 || n > 255; })) return null;
+      return ((nums[0] << 24) + (nums[1] << 16) + (nums[2] << 8) + nums[3]) >>> 0;
+    }
+    let total = 0;
+    String(ranges).split(',').forEach(function(segment) {
+      const part = segment.trim();
+      if (!part) return;
+      if (part.indexOf('-') !== -1) {
+        const ips = part.split('-');
+        const start = ipToLong(ips[0]);
+        const end = ipToLong(ips[1]);
+        if (start !== null && end !== null && end >= start) total += end - start + 1;
+      } else {
+        const single = ipToLong(part);
+        if (single !== null) total += 1;
+      }
+    });
+    return total;
+  }
+
+  function usageClass(pct) {
+    const p = Number(pct) || 0;
+    if (p >= 81) return 'text-danger';
+    if (p >= 61) return 'text-warning';
+    if (p >= 1) return 'text-success';
+    return '';
+  }
+
+  function renderUsedCell($cell, item) {
+    const used = item.ip_used != null ? item.ip_used : 0;
+    const total = item.ip_total != null ? item.ip_total : 0;
+    const pct = item.ip_percent != null ? item.ip_percent : 0;
+    const colorCls = usageClass(pct);
+    const label = used + ' / ' + total + ' (' + pct + '%)';
+    $cell.html('<span class="font-weight-bold text-nowrap ' + colorCls + '">' + label + '</span>');
+  }
+
+  function loadPoolUsage() {
+    if ($('[data-pool-id]').length === 0) return;
+
+    $.getJSON('/ippool/api/usage')
+      .done(function(r) {
+        if (!r.ok || !r.data) return;
+        const map = {};
+        r.data.forEach(function(item) { map[item.id] = item; });
+        $('[data-pool-id]').each(function() {
+          const id = parseInt($(this).data('pool-id'), 10);
+          const $cell = $(this).find('.cell-used');
+          const item = map[id];
+          if (item) {
+            renderUsedCell($cell, item);
+          } else {
+            const total = countIpsInRange($(this).data('ranges'));
+            $cell.html('<span class="font-weight-bold text-nowrap">0 / ' + total + ' (0%)</span>');
+          }
+        });
+        if (r.router_errors && Object.keys(r.router_errors).length > 0) {
+          const msg = Object.values(r.router_errors)[0];
+          const hint = msg.toLowerCase().includes('password') || msg.toLowerCase().includes('invalid')
+            ? ' Periksa username/password di menu <a href="/router">Router</a> lalu klik Test API.'
+            : '';
+          if ($('#usageWarn').length === 0) {
+            $('.card').first().before(
+              '<div id="usageWarn" class="alert alert-warning alert-dismissible">' +
+              '<button type="button" class="close" data-dismiss="alert">&times;</button>' +
+              '<i class="fas fa-exclamation-triangle"></i> <strong>Used:</strong> ' + msg + hint +
+              '</div>'
+            );
+          }
+        }
+      })
+      .fail(function(xhr) {
+        $('[data-pool-id]').each(function() {
+          const total = countIpsInRange($(this).data('ranges'));
+          $(this).find('.cell-used').html(
+            '<span class="font-weight-bold text-warning text-nowrap" title="' + (xhr.responseJSON?.error || 'Gagal memuat') + '">? / ' + total + '</span>'
+          );
+        });
+      });
+  }
+
+  loadPoolUsage();
+
+  $('#btnAddPool').on('click', function() {
+    $('#poolName').val('');
+    $('#poolRanges').val('');
+    $('#poolComment').val('');
+    $('#poolRouterId').val(getSelectedRouterId() || '');
+    $('#modalPool').modal('show');
+  });
+
+  $('#formPool').on('submit', function(e) {
+    e.preventDefault();
+    const payload = {
+      router_id: $('#poolRouterId').val(),
+      name: $('#poolName').val().trim(),
+      ranges: $('#poolRanges').val().trim(),
+      comment: $('#poolComment').val().trim(),
+    };
+
+    if (!payload.router_id) {
+      Swal.fire('Perhatian', 'Pilih router tujuan terlebih dahulu', 'warning');
+      return;
+    }
+    if (!payload.name) {
+      Swal.fire('Perhatian', 'Nama pool wajib diisi', 'warning');
+      return;
+    }
+    if (!payload.ranges) {
+      Swal.fire('Perhatian', 'Ranges wajib diisi (contoh: 192.168.10.10-192.168.10.200)', 'warning');
+      return;
+    }
+    if (payload.ranges.indexOf('-') === -1) {
+      Swal.fire('Perhatian', 'Format ranges harus memakai tanda minus (-), contoh: 10.10.10.2-10.10.10.254', 'warning');
+      return;
+    }
+
+    const $btn = $('#btnSavePool').prop('disabled', true);
+    $.ajax({
+      url: '/ippool',
+      method: 'POST',
+      contentType: 'application/x-www-form-urlencoded; charset=UTF-8',
+      data: payload,
+    })
+      .done(function(r) {
+        $('#modalPool').modal('hide');
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('#btnSync').on('click', function() {
+    const routerId = getSelectedRouterId();
+    if (!routerId) {
+      Swal.fire('Perhatian', 'Pilih router spesifik untuk sync (bukan Semua Router)', 'warning');
+      return;
+    }
+    const $btn = $(this).prop('disabled', true);
+    $.post('/ippool/sync', { router_id: routerId })
+      .done(function(r) {
+        Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+      })
+      .fail(function(xhr) {
+        Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+      })
+      .always(function() { $btn.prop('disabled', false); });
+  });
+
+  $('.btn-delete').on('click', function() {
+    const id = $(this).data('id');
+    const name = $(this).data('name');
+    Swal.fire({
+      title: 'Hapus pool?',
+      text: name,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Hapus',
+      confirmButtonColor: '#d33',
+    }).then(function(result) {
+      if (result.isConfirmed) {
+        $.ajax({ url: '/ippool/' + id, method: 'DELETE' })
+          .done(function(r) {
+            Swal.fire('Berhasil', r.message, 'success').then(function() { location.reload(); });
+          })
+          .fail(function(xhr) {
+            Swal.fire('Gagal', xhr.responseJSON?.error || 'Error', 'error');
+          });
+      }
+    });
+  });
+});
+</script>

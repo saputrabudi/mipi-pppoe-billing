@@ -1,0 +1,86 @@
+<div class="row">
+  <div class="col-lg-3 col-6">
+    <div class="small-box bg-info">
+      <div class="inner"><h3><%= stats.pools %></h3><p>IP Pool</p></div>
+      <div class="icon"><i class="fas fa-layer-group"></i></div>
+      <a href="/ippool" class="small-box-footer">Kelola <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-6">
+    <div class="small-box bg-success">
+      <div class="inner"><h3><%= stats.profiles %></h3><p>PPPoE Profile</p></div>
+      <div class="icon"><i class="fas fa-sliders-h"></i></div>
+      <a href="/profiles" class="small-box-footer">Kelola <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-6">
+    <div class="small-box bg-warning">
+      <div class="inner"><h3><%= stats.secrets %></h3><p>PPPoE User</p></div>
+      <div class="icon"><i class="fas fa-key"></i></div>
+      <a href="/secrets" class="small-box-footer">Kelola <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+  <div class="col-lg-3 col-6">
+    <div class="small-box bg-primary">
+      <div class="inner"><h3><%= activeCount %></h3><p>Koneksi Aktif</p></div>
+      <div class="icon"><i class="fas fa-plug"></i></div>
+      <a href="/monitoring" class="small-box-footer">Monitor <i class="fas fa-arrow-circle-right"></i></a>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title"><i class="fas fa-server"></i> Status MikroTik</h3></div>
+      <div class="card-body">
+        <% if (mikrotikOk) { %>
+          <p><strong>Identity:</strong> <%= identity?.name || '-' %></p>
+          <% if (resource) { %>
+            <p><strong>Board:</strong> <%= resource['board-name'] || '-' %></p>
+            <p><strong>Version:</strong> <%= resource.version || '-' %></p>
+            <p><strong>Uptime:</strong> <%= resource.uptime || '-' %></p>
+            <p><strong>CPU Load:</strong> <%= resource['cpu-load'] || '-' %>%</p>
+          <% } %>
+          <span class="badge badge-success">Terhubung</span>
+        <% } else { %>
+          <div class="alert alert-danger mb-0">
+            <i class="fas fa-exclamation-triangle"></i> Gagal koneksi: <%= mikrotikError %>
+            <br><a href="/router">Atur koneksi router</a>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title"><i class="fas fa-users"></i> Ringkasan Billing</h3></div>
+      <div class="card-body">
+        <p><strong>Secret Aktif:</strong> <%= stats.active %></p>
+        <p><strong>Sudah Expired:</strong> <%= stats.expired %></p>
+        <p class="text-muted text-sm mb-0">Cron job mengecek masa aktif setiap menit. Secret expired otomatis dinonaktifkan di MikroTik.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-history"></i> Log Aktivitas Terbaru</h3></div>
+  <div class="card-body p-0">
+    <table class="table table-sm table-striped mb-0">
+      <thead><tr><th>Waktu</th><th>Aksi</th><th>Detail</th></tr></thead>
+      <tbody>
+        <% if (recentLogs.length === 0) { %>
+          <tr><td colspan="3" class="text-center text-muted">Belum ada log</td></tr>
+        <% } %>
+        <% recentLogs.forEach(function(log) { %>
+          <tr>
+            <td><%= log.created_at %></td>
+            <td><span class="badge badge-secondary"><%= log.action %></span></td>
+            <td><%= log.detail || '-' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+</div>
