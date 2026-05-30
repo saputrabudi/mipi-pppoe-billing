@@ -424,9 +424,21 @@ MIT — lihat [LICENSE](LICENSE).
 
 ---
 
+## Screenshot
+
+<img width="1366" height="643" alt="MiPI" src="https://github.com/user-attachments/assets/0ee7a382-8372-4ce7-9715-7bedb3eb2ead" />
+
+<img width="1366" height="647" alt="MiPI2" src="https://github.com/user-attachments/assets/0fd04172-e5af-4e69-b2af-04487fa289a7" />
+
+<img width="1366" height="643" alt="MiPI3" src="https://github.com/user-attachments/assets/f47e6893-3352-4e26-944e-f447cbcbca24" />
+
+
 ## Author
 
 **Saputra Budi**  
 GitHub: [https://github.com/saputrabudi](https://github.com/saputrabudi)
 
-Proyek open source untuk praktisi jaringan dan pengembang aplikasi di Indonesia.
+## DONASI
+
+<img width="1137" height="1600" alt="DANA QRIS" src="https://github.com/user-attachments/assets/25ee8052-9620-4036-8672-e338dd576462" />
+
